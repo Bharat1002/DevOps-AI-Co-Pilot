@@ -1,0 +1,112 @@
+@Library('copilot-shared-lib') _
+
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'EXECUTION_ID', defaultValue: '', description: 'Control plane pipeline execution UUID')
+        string(name: 'COMMIT_SHA', defaultValue: 'local', description: 'Git commit SHA')
+        string(name: 'BRANCH', defaultValue: 'main', description: 'Git branch name')
+        string(name: 'CORRELATION_ID', defaultValue: '', description: 'Request correlation ID')
+        string(name: 'FAILURE_MODE', defaultValue: 'none', description: 'Optional controlled failure mode')
+    }
+
+    environment {
+        REGISTRY_URL = "${env.DOCKER_REGISTRY_URL ?: 'registry:5000'}"
+        IMAGE_REPO = "${env.DOCKER_REGISTRY_URL ?: 'registry:5000'}/sample-app"
+        SHORT_SHA = "${params.COMMIT_SHA?.take(12) ?: 'local'}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    copilotNotify(stageName: 'Checkout', stageOrder: 1, stageStatus: 'RUNNING', executionStatus: 'RUNNING')
+                    sh '''
+                        rm -rf ./app-src
+                        cp -r /workspace/sample-app ./app-src
+                        ls -la ./app-src
+                    '''
+                    copilotNotify(stageName: 'Checkout', stageOrder: 1, stageStatus: 'SUCCEEDED', executionStatus: 'RUNNING')
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                script {
+                    copilotNotify(stageName: 'Test', stageOrder: 2, stageStatus: 'RUNNING', executionStatus: 'RUNNING')
+                    sh """
+                        docker build \
+                          --target builder \
+                          --no-cache \
+                          --build-arg SIMULATE_UNIT_TEST_FAILURE="${params.FAILURE_MODE == 'unit-test' ? 'true' : 'false'}" \
+                          ./app-src
+                    """
+                    copilotNotify(stageName: 'Test', stageOrder: 2, stageStatus: 'SUCCEEDED', executionStatus: 'RUNNING')
+                }
+            }
+        }
+
+        stage('Docker Build & Push') {
+            steps {
+                script {
+                    copilotNotify(stageName: 'Docker Build & Push', stageOrder: 3, stageStatus: 'RUNNING', executionStatus: 'RUNNING')
+                    def imageTag = "${env.SHORT_SHA}-b${env.BUILD_NUMBER}"
+                    def fullImage = "${env.IMAGE_REPO}:${imageTag}"
+                    sh """
+                        docker build --build-arg APP_COMMIT_SHA="${params.COMMIT_SHA}" -t "${fullImage}" ./app-src
+                        docker push "${fullImage}"
+                    """
+                    def digest = sh(
+                        script: "docker inspect --format='{{index .RepoDigests 0}}' '${fullImage}' | awk -F'@' '{print \$2}'",
+                        returnStdout: true
+                    ).trim()
+                    env.BUILT_IMAGE_TAG = imageTag
+                    env.BUILT_IMAGE_DIGEST = digest
+                    echo "Published immutable image ${env.IMAGE_REPO}@${digest}"
+                    copilotNotify(
+                        stageName: 'Docker Build & Push',
+                        stageOrder: 3,
+                        stageStatus: 'SUCCEEDED',
+                        executionStatus: 'RUNNING',
+                        imageRepository: env.IMAGE_REPO,
+                        imageTag: imageTag,
+                        imageDigest: digest
+                    )
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            copilotNotify(
+                stageName: 'Complete',
+                stageOrder: 4,
+                stageStatus: 'SUCCEEDED',
+                executionStatus: 'SUCCEEDED',
+                imageRepository: env.IMAGE_REPO,
+                imageTag: env.BUILT_IMAGE_TAG ?: '',
+                imageDigest: env.BUILT_IMAGE_DIGEST ?: ''
+            )
+        }
+        failure {
+            copilotNotify(
+                stageName: 'Complete',
+                stageOrder: 4,
+                stageStatus: 'FAILED',
+                executionStatus: 'FAILED',
+                errorSummary: 'Pipeline failed; inspect stage logs for root cause.'
+            )
+        }
+        aborted {
+            copilotNotify(
+                stageName: 'Complete',
+                stageOrder: 4,
+                stageStatus: 'ABORTED',
+                executionStatus: 'ABORTED'
+            )
+        }
+    }
+}

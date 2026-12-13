@@ -1,0 +1,48 @@
+jenkins:
+  systemMessage: "DevOps AI Co-Pilot — Provisioned via Jenkins Configuration as Code (JCasC)"
+  numExecutors: 2
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: "${JENKINS_ADMIN_USER:-admin}"
+          password: "${JENKINS_ADMIN_PASSWORD:-admin_dev_password_change_me}"
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+
+unclassified:
+  location:
+    url: "${JENKINS_PUBLIC_URL:-http://jenkins:8080/}"
+  globalLibraries:
+    libraries:
+      - name: "copilot-shared-lib"
+        defaultVersion: "main"
+        implicit: false
+        allowVersionOverride: true
+        retriever:
+          modernSCM:
+            scm:
+              git:
+                remote: "file:///opt/copilot-shared-lib"
+
+jobs:
+  - script: >
+      pipelineJob('sample-app-pipeline') {
+        description('Automated build, test, and OCI registry push pipeline for sample-app')
+        parameters {
+          stringParam('EXECUTION_ID', '', 'Control plane pipeline execution UUID')
+          stringParam('COMMIT_SHA', 'local', 'Git commit SHA')
+          stringParam('BRANCH', 'main', 'Git branch name')
+          stringParam('CORRELATION_ID', '', 'Correlation ID propagated from webhook')
+          stringParam('FAILURE_MODE', 'none', 'Optional failure mode (none, unit-test)')
+        }
+        definition {
+          cps {
+            script(new File('/workspace/sample-app/Jenkinsfile').exists()
+              ? new File('/workspace/sample-app/Jenkinsfile').text
+              : "pipeline { agent any; stages { stage('Missing') { steps { echo 'Mount /workspace/sample-app' } } } }")
+            sandbox(true)
+          }
+        }
+      }

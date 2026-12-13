@@ -109,21 +109,28 @@ services:
           memory: 128M
 
   # ============================================================================
-  # PROFILE: ci (~1.6 GB) — Jenkins LTS + Least-Privilege Docker Socket Proxy
+  # PROFILE: ci (~1.6 GB) — Jenkins LTS (JCasC) + Least-Privilege Docker Socket Proxy
   # ============================================================================
   jenkins:
-    image: jenkins/jenkins:lts-jdk25
+    build:
+      context: ./infrastructure/jenkins
+      dockerfile: Dockerfile
     profiles: ["ci"]
     restart: unless-stopped
+    user: "root"
     environment:
-      JAVA_OPTS: "-Xmx1024m -Djenkins.install.runSetupWizard=false"
+      JAVA_OPTS: "-Xmx1024m -Djenkins.install.runSetupWizard=false -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true"
       JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin_dev_password_change_me}
       JENKINS_WEBHOOK_SECRET: ${JENKINS_WEBHOOK_SECRET:-dev-jenkins-webhook-secret-change-me}
+      COPILOT_CALLBACK_URL: ${COPILOT_CALLBACK_URL:-http://backend:8080/api/v1/webhooks/jenkins}
+      DOCKER_REGISTRY_URL: ${DOCKER_REGISTRY_URL:-localhost:5000}
     ports:
       - "127.0.0.1:${JENKINS_PORT:-8081}:8080"
     volumes:
       - jenkins_home:/var/jenkins_home
+      - ./sample-app:/workspace/sample-app:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - ci-net
     healthcheck:
@@ -131,7 +138,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 45s
+      start_period: 60s
     deploy:
       resources:
         limits:

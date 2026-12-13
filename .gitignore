@@ -57,5 +57,6 @@ sample-app/dist/
 
 # Local artifacts & backups
 artifacts/
+backend/artifacts/
 backups/
 *.sql.gz
