@@ -24,7 +24,10 @@ class Settings(BaseSettings):
     internal_service_token: str = "dev-internal-service-token-change-me"
     ai_provider: Literal["mock", "openai", "gemini"] = "mock"
     ai_model_name: str = "gpt-4o-mini"
+    openai_api_key: str = ""
+    gemini_api_key: str = ""
     ai_daily_token_quota: int = 250_000
+    llm_timeout_seconds: float = 25.0
 
 
 @lru_cache(maxsize=1)
