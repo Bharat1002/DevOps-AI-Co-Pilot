@@ -144,6 +144,33 @@ public class AiServiceClient {
             String recommendation
     ) {}
 
+    public record ConfigGenerateRequestDto(
+            String artifact_type,
+            String repository_name,
+            List<String> file_tree,
+            Map<String, String> manifest_snippets,
+            @Nullable String existing_content,
+            String registry_url
+    ) {}
+
+    public record LintFindingDto(
+            String code,
+            String severity,
+            int line,
+            String message
+    ) {}
+
+    public record ConfigGenerateResponseDto(
+            String artifact_type,
+            Map<String, Object> detected_stack,
+            String generated_content,
+            List<String> diff_lines,
+            String lint_engine,
+            boolean lint_passed,
+            List<LintFindingDto> lint_findings,
+            int tokens_used
+    ) {}
+
     interface AiHttpExchange {
         @PostExchange(url = "/internal/v1/investigations/analyze", contentType = MediaType.APPLICATION_JSON_VALUE)
         AnalyzeResponse analyze(
@@ -175,6 +202,14 @@ public class AiServiceClient {
                 @RequestHeader("X-Correlation-Id") String correlationId,
                 @RequestHeader("X-Workspace-Id") String workspaceId,
                 @RequestBody RiskScoreRequestDto request
+        );
+
+        @PostExchange(url = "/internal/v1/configs/generate", contentType = MediaType.APPLICATION_JSON_VALUE)
+        ConfigGenerateResponseDto generateConfig(
+                @RequestHeader("X-Internal-Service-Token") String internalToken,
+                @RequestHeader("X-Correlation-Id") String correlationId,
+                @RequestHeader("X-Workspace-Id") String workspaceId,
+                @RequestBody ConfigGenerateRequestDto request
         );
     }
 
@@ -224,6 +259,16 @@ public class AiServiceClient {
     ) {
         return circuitBreaker.executeSupplier(() ->
                 exchange().scoreRisk(properties.internalServiceToken(), correlationId, workspaceId, request));
+    }
+
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class}, maxRetries = 1, delay = 200)
+    public ConfigGenerateResponseDto generateConfig(
+            String workspaceId,
+            String correlationId,
+            ConfigGenerateRequestDto request
+    ) {
+        return circuitBreaker.executeSupplier(() ->
+                exchange().generateConfig(properties.internalServiceToken(), correlationId, workspaceId, request));
     }
 
     private AiHttpExchange exchange() {

@@ -1,6 +1,7 @@
 import type {
   AssistantQueryView,
   AuditEventView,
+  ConfigDraftView,
   DeploymentView,
   DoraMetricsResponse,
   EnvironmentView,
@@ -218,5 +219,30 @@ export const auditApi = {
   list: (workspaceId: string, page = 0, size = 30) =>
     apiFetch<PageResponse<AuditEventView>>(
       `/api/v1/workspaces/${workspaceId}/audit-events?page=${page}&size=${size}`
+    ),
+};
+
+export const configDraftApi = {
+  generate: (
+    repositoryId: string,
+    payload: {
+      artifactType: "DOCKERFILE" | "JENKINSFILE";
+      fileTree: string[];
+      manifestSnippets: Record<string, string>;
+      existingContent?: string;
+    }
+  ) =>
+    apiFetch<ConfigDraftView>(`/api/v1/repositories/${repositoryId}/config-drafts`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  list: (repositoryId: string, page = 0, size = 20) =>
+    apiFetch<PageResponse<ConfigDraftView>>(
+      `/api/v1/repositories/${repositoryId}/config-drafts?page=${page}&size=${size}`
+    ),
+  discard: (repositoryId: string, draftId: string) =>
+    apiFetch<ConfigDraftView>(
+      `/api/v1/repositories/${repositoryId}/config-drafts/${draftId}/discard`,
+      { method: "POST" }
     ),
 };

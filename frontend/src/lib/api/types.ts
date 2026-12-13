@@ -241,3 +241,26 @@ export interface RiskScoreResponse {
   factors: Array<{ name: string; points: number; explanation: string }>;
   recommendation: string;
 }
+
+export interface LintFindingView {
+  code: string;
+  severity: "error" | "warning" | "info";
+  line: number;
+  message: string;
+}
+
+export interface ConfigDraftView {
+  id: string;
+  workspaceId: string;
+  repositoryId: string;
+  artifactType: "DOCKERFILE" | "JENKINSFILE";
+  detectedStack: Record<string, unknown>;
+  generatedContent: string;
+  diffLines: string[];
+  lintEngine: string;
+  lintPassed: boolean;
+  lintFindings: LintFindingView[];
+  status: "DRAFT" | "VALIDATED" | "DISCARDED";
+  tokensUsed: number;
+  createdAt: string;
+}

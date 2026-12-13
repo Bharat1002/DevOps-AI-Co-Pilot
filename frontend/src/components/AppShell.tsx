@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
   Bot,
+  FileCode2,
   GitBranch,
   LayoutDashboard,
   LogOut,
@@ -49,6 +50,7 @@ const NAV_ITEMS = [
   { href: "/overview", label: "Overview & DORA", icon: LayoutDashboard },
   { href: "/pipelines", label: "Pipelines & Logs", icon: GitBranch },
   { href: "/deployments", label: "Deployments & RCA", icon: Rocket },
+  { href: "/configs", label: "Config Drafter", icon: FileCode2 },
   { href: "/assistant", label: "AI Assistant", icon: Bot },
   { href: "/audit", label: "Audit Trail", icon: ScrollText },
 ] as const;

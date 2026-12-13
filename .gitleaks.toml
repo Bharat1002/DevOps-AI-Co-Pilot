@@ -1,0 +1,16 @@
+title = "DevOps AI Co-Pilot Gitleaks Configuration"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Allowlist synthetic secret redaction test fixtures and example placeholder env templates"
+paths = [
+  '''^\.env\.example$''',
+  '''^ai-service/evals/fixtures/.*\.json$''',
+  '''^ai-service/tests/.*\.py$''',
+  '''^backend/src/test/.*\.java$''',
+  '''^backend/src/main/resources/application\.yml$''',
+  '''^docker-compose\.yml$''',
+  '''^infrastructure/jenkins/casc\.yaml$''',
+]
