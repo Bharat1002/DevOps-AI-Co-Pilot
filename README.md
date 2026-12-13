@@ -1,55 +1,74 @@
 # DevOps AI Co-Pilot
 
-An AI-assisted DevOps control plane unifying GitHub repositories, Jenkins CI/CD pipelines, scoped Docker runtime deployments, and Prometheus/Grafana observability, paired with an isolated, evidence-grounded, guardrail-enforced AI investigation engine.
+An AI-assisted DevOps control plane unifying **GitHub repositories**, **Jenkins CI/CD pipelines**, **scoped Docker runtime deployments**, and **Prometheus/Grafana observability**, paired with an **isolated, evidence-grounded, guardrail-enforced AI investigation engine**.
 
-See [docs/decisions/README.md](./docs/decisions/README.md) for the locked Architecture Decision Records (ADRs).
+> **Core Invariant:** *AI Advises; Control Plane Executes.* The AI microservice holds **zero** database, GitHub, Jenkins, or Docker credentials and never mutates infrastructure directly.
 
-## Architecture Overview
+---
 
-- **`backend/`** — Deterministic Control Plane (Spring Boot 4.1.x, Java 21+ local / Java 25 LTS Docker, Virtual Threads, PostgreSQL 18 `uuidv7()`, Flyway `V1`–`V6`, Valkey 9.2, OpenAPI 3.1).
-- **`ai-service/`** — Isolated AI Investigation Engine (FastAPI + Pydantic v2, Python 3.12+ local / Python 3.14 Docker, zero infrastructure credentials).
-- **`frontend/`** — Developer Web Console (Next.js 16.5 App Router, React 19.3, TypeScript strict, Tailwind CSS v4, `proxy.ts`, Node 20.9+ local / Node 26 LTS Docker).
-- **`infrastructure/`** — JCasC Jenkins, Prometheus 3, cAdvisor, Grafana 13, and Nginx configs.
-- **`docs/decisions/`** — Architecture Decision Records (`ADR-001` through `ADR-011`).
+## Key Capabilities
 
-## Quickstart (Milestone M1 — Infrastructure & Local Services)
+- **Secure Multi-Tenant Control Plane (`backend/`):** Spring Boot `4.1.x` (Java 21+ local / Java 25 LTS Docker), Virtual Threads, PostgreSQL 18 (`uuidv7()`, 23 Flyway-managed tables), `HttpOnly` cookie JWT + rotating DB refresh tokens with reuse-family revocation, Double-Submit CSRF, 4-role Workspace RBAC, AES-256-GCM integration vault, SSRF guard, and immutable audit trail.
+- **Reliable CI/CD Orchestration (`infrastructure/jenkins/`, `sample-app/`):** JCasC Jenkins LTS with HMAC-signed callbacks, `FOR UPDATE SKIP LOCKED` Transactional Outbox with exponential retry & DLQ, 60-second dropped-callback reconciler, gzipped log archival, and local OCI `registry:3` immutable `sha256` image digests.
+- **Scoped Runtime Deployments & Rollbacks:** Least-privilege `docker-socket-proxy` adapter enforcing `copilot.managed=true` and `Privileged=false`, single-active-deployment DB concurrency lock, post-deploy health prober, Stage A explainable predictive risk scorer, downloadable JSON/Markdown deployment reports, and RBAC/confirmation/idempotency-gated rollbacks.
+- **Isolated AI Intelligence Engine (`ai-service/`):** FastAPI + Pydantic v2 (Python 3.12+ local / Python 3.14 Docker) with dual-layer fail-closed secret redaction (Spring Boot L1 + FastAPI L2), XML untrusted-data prompt isolation, `evidence_id` citation referential validation + repair retry, deterministic `RuleBasedFallbackAnalyzer`, constrained read-only NL assistant, AI `Dockerfile`/`Jenkinsfile` drafter with static Hadolint-compatible linting, and a 12-case golden evaluation suite.
+- **Modern Developer Console & Observability (`frontend/`, `infrastructure/`):** Next.js 16.5 App Router (`proxy.ts` auth boundary, Tailwind CSS v4, TanStack Query) featuring DORA metrics, live SSE build logs (Valkey Pub/Sub), clickable RCA evidence drawer, rollback confirmation modal, Config Drafter diff/lint viewer, AI Assistant chat, Audit viewer, Prometheus alert rules, and 3 auto-provisioned Grafana dashboards.
 
-1. Copy `.env.example` to `.env`:
+---
+
+## Documentation
+
+- [System Architecture & Network Topology](./docs/architecture/system-architecture.md)
+- [Threat Model & Security Controls](./docs/architecture/threat-model.md)
+- [PostgreSQL 18 Entity-Relationship Diagram (23 Tables)](./docs/architecture/database-erd.md)
+- [Architecture Decision Records (ADR-001 through ADR-011)](./docs/decisions/README.md)
+- [Operations, Cloud TLS Deployment & Demo Runbook](./docs/demo/demo-runbook.md)
+
+---
+
+## Quickstart (Local Development)
+
+1. **Configure environment:**
    ```powershell
    Copy-Item .env.example .env
    ```
-2. Start the core `infra` stack (PostgreSQL 18, Valkey 9.2, CNCF Distribution `registry:3`):
+2. **Start infrastructure, CI, and monitoring stacks:**
    ```powershell
-   docker compose --profile infra up -d
-   docker compose --profile infra ps
+   docker compose --profile infra --profile ci --profile monitoring up -d
+   docker compose --profile infra --profile ci --profile monitoring ps
    ```
-3. Run the Spring Boot backend tests (includes Testcontainers 2.0 PostgreSQL 18 Flyway `V1`–`V6` migration verification):
+3. **Run services locally (or run the containerized `app` profile):**
+   - **Backend (`:8080`):** `cd backend && ./mvnw spring-boot:run`
+   - **AI Service (`:8000`):** `cd ai-service && uvicorn app.main:app --reload --port 8000`
+   - **Frontend (`:3000`):** `cd frontend && npm install && npm run dev`
+4. **Seed demo workspace & data:**
    ```powershell
-   cd backend
-   ./mvnw test
+   .\scripts\seed-demo.ps1
    ```
-4. Run the FastAPI AI service locally:
-   ```powershell
-   cd ai-service
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -e ".[dev]"
-   pytest
-   uvicorn app.main:app --reload --port 8000
-   ```
-5. Run the Next.js 16 frontend locally:
-   ```powershell
-   cd frontend
-   npm install
-   npm run dev
-   ```
+   Sign in at `http://localhost:3000/login` (`admin@copilot.dev` / `AdminPass123!`) and inspect Grafana at `http://localhost:3001`.
 
-## Modular Docker Compose Profiles
+---
 
-| Profile | Services |
-| :--- | :--- |
-| `infra` | `postgres` (PostgreSQL 18), `valkey` (Valkey 9.2), `registry` (`registry:3`) |
-| `ci` | `jenkins` (Jenkins LTS), `docker-socket-proxy` |
-| `monitoring` | `prometheus` (v3), `cadvisor`, `grafana` |
-| `app` | `backend`, `ai-service`, `frontend` |
-| `tunnel` | `smee-client` |
+## Cloud VM Production TLS Deployment
+
+All production configs are cloud-agnostic (GCP Compute Engine, Hetzner Cloud, AWS EC2, DigitalOcean, Oracle Cloud) and require only a single `2–4 vCPU / 8–16 GB RAM` Linux VM:
+
+```bash
+cp .env.prod.example .env      # fill DOMAIN, CERTBOT_EMAIL, and strong secrets
+./scripts/init-tls.sh          # issue Let's Encrypt certificate
+docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile infra --profile ci --profile monitoring --profile app up -d --build
+```
+
+See [docs/demo/demo-runbook.md](./docs/demo/demo-runbook.md) for firewall rules, daily PostgreSQL backup/restore scripts, and Scenarios A–E walkthroughs.
+
+---
+
+## Verification & Quality Gates
+
+| Suite | Command | Coverage |
+| :--- | :--- | :--- |
+| **Backend Integration & Security** | `cd backend && ./mvnw -B test` | 34 JUnit + Testcontainers 2.0 + WireMock tests (Flyway `V1–V6`, RBAC, Vault, SSRF, Outbox, Webhooks, Rollbacks, NL Assistant, Config Drafts, Security Suite) |
+| **AI Service & Golden Evals** | `cd ai-service && pytest -v && python evals/run_evals.py` | 14 Pytest tests + 12/12 Golden Evals (100% schema, 100% citations, 0% secret leaks, 100% prompt-injection resistance) |
+| **Frontend Checks** | `cd frontend && npm run typecheck && npm test && npm run build` | TypeScript strict check, Vitest, Next.js 16.5 Turbopack production build |
+| **CI Dogfooding (`Jenkinsfile`)** | Root `Jenkinsfile` | Parallel service tests + Hadolint + Gitleaks (`.gitleaks.toml`) + Trivy `CRITICAL` CVE gate |
