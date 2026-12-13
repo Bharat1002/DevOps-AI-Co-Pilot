@@ -51,8 +51,11 @@ services:
 
   frontend:
     ports: !reset []
+    build:
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ""
     environment:
-      NEXT_PUBLIC_API_BASE_URL: "https://${DOMAIN}"
+      NEXT_PUBLIC_API_BASE_URL: ""
 
   nginx:
     image: nginx:1.27-alpine
