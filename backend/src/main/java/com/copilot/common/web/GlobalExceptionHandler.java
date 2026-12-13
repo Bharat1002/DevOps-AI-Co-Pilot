@@ -1,12 +1,16 @@
 package com.copilot.common.web;
 
+import com.copilot.common.error.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -25,6 +29,57 @@ public class GlobalExceptionHandler {
 
     public record FieldViolation(String field, String message) {}
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<ProblemDetail> handleApiException(
+            ApiException ex,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problem = buildProblem(
+                ex.getStatus(),
+                ex.getSlug(),
+                ex.getTitle(),
+                ex.getMessage() != null ? ex.getMessage() : ex.getTitle(),
+                request
+        );
+        return ResponseEntity.status(ex.getStatus())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> handleAuthentication(
+            AuthenticationException ex,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problem = buildProblem(
+                HttpStatus.UNAUTHORIZED,
+                "unauthorized",
+                "Unauthorized",
+                "Authentication is required to access this resource.",
+                request
+        );
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleAccessDenied(
+            AccessDeniedException ex,
+            HttpServletRequest request
+    ) {
+        ProblemDetail problem = buildProblem(
+                HttpStatus.FORBIDDEN,
+                "forbidden",
+                "Forbidden",
+                "You do not have permission to perform this action.",
+                request
+        );
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidation(
             MethodArgumentNotValidException ex,
@@ -42,7 +97,9 @@ public class GlobalExceptionHandler {
                 request
         );
         problem.setProperty("fieldErrors", fieldErrors);
-        return ResponseEntity.badRequest().body(problem);
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -62,7 +119,9 @@ public class GlobalExceptionHandler {
                 request
         );
         problem.setProperty("fieldErrors", fieldErrors);
-        return ResponseEntity.badRequest().body(problem);
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -77,7 +136,9 @@ public class GlobalExceptionHandler {
                 ex.getMessage() != null ? ex.getMessage() : "The request contains invalid arguments.",
                 request
         );
-        return ResponseEntity.badRequest().body(problem);
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -92,7 +153,9 @@ public class GlobalExceptionHandler {
                 "The requested resource was not found.",
                 request
         );
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(problem);
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
     @ExceptionHandler(ErrorResponseException.class)
@@ -105,7 +168,9 @@ public class GlobalExceptionHandler {
             problem.setInstance(URI.create(request.getRequestURI()));
         }
         problem.setProperty("correlationId", CorrelationIdFilter.currentCorrelationId(request));
-        return ResponseEntity.status(ex.getStatusCode()).body(problem);
+        return ResponseEntity.status(ex.getStatusCode())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
     @ExceptionHandler(Exception.class)
@@ -122,10 +187,12 @@ public class GlobalExceptionHandler {
                 "An unexpected error occurred. Reference the correlationId when reporting this issue.",
                 request
         );
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problem);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
     }
 
-    private ProblemDetail buildProblem(
+    public static ProblemDetail buildProblem(
             HttpStatus status,
             String slug,
             String title,
