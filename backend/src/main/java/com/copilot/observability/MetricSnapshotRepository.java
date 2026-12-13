@@ -10,4 +10,6 @@ public interface MetricSnapshotRepository extends JpaRepository<MetricSnapshotEn
     List<MetricSnapshotEntity> findByDeploymentIdOrderByObservedAtDesc(UUID deploymentId);
 
     List<MetricSnapshotEntity> findTop50ByProjectIdOrderByObservedAtDesc(UUID projectId);
+
+    List<MetricSnapshotEntity> findTop30ByWorkspaceIdOrderByObservedAtDesc(UUID workspaceId);
 }

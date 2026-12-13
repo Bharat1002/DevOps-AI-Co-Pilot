@@ -1,0 +1,48 @@
+groups:
+  - name: copilot-platform-alerts
+    interval: 30s
+    rules:
+      - alert: OutboxDeadLettersDetected
+        expr: increase(copilot_outbox_dead_letter_total[15m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Transactional outbox events moved to DEAD_LETTER"
+          description: "One or more outbox events exhausted retries and entered DEAD_LETTER."
+
+      - alert: OutboxBacklogHigh
+        expr: copilot_outbox_pending_count > 50
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Outbox pending backlog exceeds 50 events"
+          description: "Check Jenkins / AI service reachability and backend outbox workers."
+
+      - alert: SecretRedactionLeakCaughtAtLayer2
+        expr: increase(ai_redaction_leak_caught_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Unredacted secret caught at FastAPI Layer 2 verifier"
+          description: "Layer 1 redaction missed a secret pattern that was caught before LLM invocation."
+
+      - alert: AiFallbackRateElevated
+        expr: rate(ai_fallback_total[10m]) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "AI service falling back to deterministic rules at elevated rate"
+          description: "Inspect LLM provider latency, quotas, and citation validation errors."
+
+      - alert: SampleAppHigh5xxRate
+        expr: sum(rate(http_requests_total{status=~"5.."}[5m])) > 0.5
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Target sample-app experiencing elevated HTTP 5xx rate"
+          description: "Consider triggering an AI investigation and reviewing rollback candidates."

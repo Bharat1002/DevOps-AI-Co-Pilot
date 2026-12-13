@@ -24,6 +24,8 @@ public interface PipelineExecutionRepository extends JpaRepository<PipelineExecu
 
     List<PipelineExecutionEntity> findByRepositoryIdOrderByCreatedAtDesc(UUID repositoryId);
 
+    List<PipelineExecutionEntity> findTop20ByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
+
     List<PipelineExecutionEntity> findByStatusInAndCreatedAtBefore(
             Collection<PipelineExecutionStatus> statuses,
             Instant createdBefore

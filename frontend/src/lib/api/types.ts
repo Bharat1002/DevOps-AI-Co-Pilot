@@ -221,3 +221,23 @@ export interface AuditEventView {
   metadata: Record<string, unknown>;
   createdAt: string;
 }
+
+export interface AssistantQueryView {
+  id: string;
+  workspaceId: string;
+  question: string;
+  toolsInvoked: Array<{ toolName?: string; recordCount?: number }>;
+  answerMarkdown: string;
+  citedResources: Array<{ resourceType: string; resourceId: string; label: string }>;
+  tokensUsed: number;
+  latencyMs: number;
+  createdAt: string;
+}
+
+export interface RiskScoreResponse {
+  stage: string;
+  risk_score: number;
+  risk_level: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+  factors: Array<{ name: string; points: number; explanation: string }>;
+  recommendation: string;
+}

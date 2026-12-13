@@ -12,6 +12,8 @@ public interface DeploymentRepository extends JpaRepository<DeploymentEntity, UU
 
     Page<DeploymentEntity> findByProjectIdOrderByCreatedAtDesc(UUID projectId, Pageable pageable);
 
+    List<DeploymentEntity> findTop20ByWorkspaceIdOrderByCreatedAtDesc(UUID workspaceId);
+
     List<DeploymentEntity> findByEnvironmentIdAndStatusOrderByCreatedAtDesc(UUID environmentId, DeploymentStatus status);
 
     Optional<DeploymentEntity> findFirstByEnvironmentIdAndStatusAndIdNotOrderByCreatedAtDesc(

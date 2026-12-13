@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { RotateCcw, Sparkles } from "lucide-react";
+import { Download, Gauge, RotateCcw, Sparkles, X } from "lucide-react";
 import { useWorkspaceContext } from "@/components/AppShell";
 import { ConfirmRollbackModal } from "@/components/ConfirmRollbackModal";
 import { EvidenceDrawer } from "@/components/EvidenceDrawer";
@@ -14,6 +14,7 @@ export default function DeploymentsPage() {
   const queryClient = useQueryClient();
   const { activeProject, canApproveRollback } = useWorkspaceContext();
   const [activeRca, setActiveRca] = useState<InvestigationDetailView | null>(null);
+  const [riskDeployment, setRiskDeployment] = useState<DeploymentView | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState<DeploymentView | null>(null);
   const [rollbackError, setRollbackError] = useState<string | null>(null);
 
@@ -33,6 +34,12 @@ export default function DeploymentsPage() {
     queryKey: ["rollback-candidates", rollbackTarget?.id],
     queryFn: () => deploymentApi.listRollbackCandidates(rollbackTarget!.id),
     enabled: Boolean(rollbackTarget?.id),
+  });
+
+  const riskQuery = useQuery({
+    queryKey: ["deployment-risk", riskDeployment?.id],
+    queryFn: () => deploymentApi.getRisk(riskDeployment!.id),
+    enabled: Boolean(riskDeployment?.id),
   });
 
   const rollbackMutation = useMutation({
@@ -100,6 +107,23 @@ export default function DeploymentsPage() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRiskDeployment(dep)}
+                          className="inline-flex items-center gap-1 rounded border border-border-subtle px-2.5 py-1 text-slate-300 hover:border-warning hover:text-warning"
+                        >
+                          <Gauge className="h-3 w-3" />
+                          Risk
+                        </button>
+                        <a
+                          href={deploymentApi.markdownReportUrl(dep.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 rounded border border-border-subtle px-2.5 py-1 text-slate-300 hover:border-accent hover:text-accent"
+                        >
+                          <Download className="h-3 w-3" />
+                          Report
+                        </a>
                         {inv && (
                           <button
                             type="button"
@@ -133,6 +157,60 @@ export default function DeploymentsPage() {
           </tbody>
         </table>
       </section>
+
+      {riskDeployment && (
+        <section className="rounded-xl border border-border-subtle bg-surface p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-warning">
+                Stage A Predictive Risk Assessment
+              </p>
+              <h2 className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
+                {riskDeployment.imageRepository}:{riskDeployment.imageTag}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRiskDeployment(null)}
+              className="rounded p-1 text-slate-400 hover:bg-surface-elevated hover:text-slate-100"
+              aria-label="Close risk assessment"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          {riskQuery.isLoading ? (
+            <p className="mt-3 text-xs text-slate-400">Calculating Stage A risk score...</p>
+          ) : riskQuery.isError ? (
+            <p className="mt-3 text-xs text-danger">Failed to load risk score for this deployment.</p>
+          ) : riskQuery.data ? (
+            <div className="mt-4 space-y-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="rounded-lg border border-border-subtle bg-surface-elevated px-3 py-1.5 font-mono text-lg font-semibold text-slate-100">
+                  {riskQuery.data.risk_score}/100
+                </span>
+                <StatusBadge status={riskQuery.data.risk_level} />
+                <span className="text-xs text-slate-400">{riskQuery.data.stage}</span>
+              </div>
+              <p className="text-xs text-slate-200">{riskQuery.data.recommendation}</p>
+              <div className="space-y-2">
+                {riskQuery.data.factors.map((f) => (
+                  <div
+                    key={f.name}
+                    className="flex items-start justify-between gap-3 rounded-lg border border-border-subtle bg-surface-elevated/60 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <p className="font-medium text-slate-100">{f.name}</p>
+                      <p className="text-slate-400">{f.explanation}</p>
+                    </div>
+                    <span className="shrink-0 font-mono text-warning">+{f.points}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       <EvidenceDrawer investigation={activeRca} onClose={() => setActiveRca(null)} />
 

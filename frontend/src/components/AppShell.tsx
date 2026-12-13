@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import {
   Activity,
+  Bot,
   GitBranch,
   LayoutDashboard,
   LogOut,
@@ -48,6 +49,7 @@ const NAV_ITEMS = [
   { href: "/overview", label: "Overview & DORA", icon: LayoutDashboard },
   { href: "/pipelines", label: "Pipelines & Logs", icon: GitBranch },
   { href: "/deployments", label: "Deployments & RCA", icon: Rocket },
+  { href: "/assistant", label: "AI Assistant", icon: Bot },
   { href: "/audit", label: "Audit Trail", icon: ScrollText },
 ] as const;
 

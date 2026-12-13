@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: DevOps AI Co-Pilot
+    orgId: 1
+    folder: DevOps AI Co-Pilot
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

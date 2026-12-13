@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const PROTECTED_PREFIXES = ["/overview", "/pipelines", "/deployments", "/audit"];
+const PROTECTED_PREFIXES = ["/overview", "/pipelines", "/deployments", "/assistant", "/audit"];
 
 /**
  * Next.js 16 network boundary (replaces deprecated middleware.ts).

@@ -5,7 +5,9 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from app.api.v1.assistant import router as assistant_router
 from app.api.v1.investigations import router as investigations_router
+from app.api.v1.risk import router as risk_router
 from app.core.logging import configure_logging
 from app.core.settings import get_settings
 
@@ -63,6 +65,8 @@ def create_app() -> FastAPI:
         }
 
     application.include_router(investigations_router)
+    application.include_router(assistant_router)
+    application.include_router(risk_router)
 
     Instrumentator().instrument(application).expose(
         application,

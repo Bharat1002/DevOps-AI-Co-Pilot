@@ -80,6 +80,70 @@ public class AiServiceClient {
             int redaction_leaks_caught
     ) {}
 
+    public record AssistantToolCallDto(
+            String tool_name,
+            Map<String, Object> arguments
+    ) {}
+
+    public record AssistantPlanRequestDto(
+            String question,
+            Map<String, Object> workspace_context
+    ) {}
+
+    public record AssistantPlanResponseDto(
+            List<AssistantToolCallDto> tool_calls,
+            String rationale
+    ) {}
+
+    public record AssistantToolResultDto(
+            String tool_name,
+            Map<String, Object> arguments,
+            List<Map<String, Object>> records,
+            @Nullable String summary_note
+    ) {}
+
+    public record AssistantSynthesizeRequestDto(
+            String question,
+            List<AssistantToolResultDto> tool_results
+    ) {}
+
+    public record CitedResourceDto(
+            String resource_type,
+            String resource_id,
+            String label
+    ) {}
+
+    public record AssistantSynthesizeResponseDto(
+            String answer_markdown,
+            List<CitedResourceDto> cited_resources,
+            int prompt_tokens,
+            int completion_tokens,
+            int latency_ms
+    ) {}
+
+    public record RiskScoreRequestDto(
+            int files_changed,
+            int lines_changed,
+            double recent_branch_failure_rate,
+            double build_duration_delta_percent,
+            String environment,
+            boolean has_config_changes
+    ) {}
+
+    public record RiskFactorDto(
+            String name,
+            int points,
+            String explanation
+    ) {}
+
+    public record RiskScoreResponseDto(
+            String stage,
+            int risk_score,
+            String risk_level,
+            List<RiskFactorDto> factors,
+            String recommendation
+    ) {}
+
     interface AiHttpExchange {
         @PostExchange(url = "/internal/v1/investigations/analyze", contentType = MediaType.APPLICATION_JSON_VALUE)
         AnalyzeResponse analyze(
@@ -87,6 +151,30 @@ public class AiServiceClient {
                 @RequestHeader("X-Correlation-Id") String correlationId,
                 @RequestHeader("X-Workspace-Id") String workspaceId,
                 @RequestBody AnalyzeRequest request
+        );
+
+        @PostExchange(url = "/internal/v1/assistant/plan", contentType = MediaType.APPLICATION_JSON_VALUE)
+        AssistantPlanResponseDto planAssistant(
+                @RequestHeader("X-Internal-Service-Token") String internalToken,
+                @RequestHeader("X-Correlation-Id") String correlationId,
+                @RequestHeader("X-Workspace-Id") String workspaceId,
+                @RequestBody AssistantPlanRequestDto request
+        );
+
+        @PostExchange(url = "/internal/v1/assistant/synthesize", contentType = MediaType.APPLICATION_JSON_VALUE)
+        AssistantSynthesizeResponseDto synthesizeAssistant(
+                @RequestHeader("X-Internal-Service-Token") String internalToken,
+                @RequestHeader("X-Correlation-Id") String correlationId,
+                @RequestHeader("X-Workspace-Id") String workspaceId,
+                @RequestBody AssistantSynthesizeRequestDto request
+        );
+
+        @PostExchange(url = "/internal/v1/risk/score", contentType = MediaType.APPLICATION_JSON_VALUE)
+        RiskScoreResponseDto scoreRisk(
+                @RequestHeader("X-Internal-Service-Token") String internalToken,
+                @RequestHeader("X-Correlation-Id") String correlationId,
+                @RequestHeader("X-Workspace-Id") String workspaceId,
+                @RequestBody RiskScoreRequestDto request
         );
     }
 
@@ -106,6 +194,36 @@ public class AiServiceClient {
     ) {
         return circuitBreaker.executeSupplier(() ->
                 exchange().analyze(properties.internalServiceToken(), correlationId, workspaceId, request));
+    }
+
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class}, maxRetries = 1, delay = 200)
+    public AssistantPlanResponseDto planAssistant(
+            String workspaceId,
+            String correlationId,
+            AssistantPlanRequestDto request
+    ) {
+        return circuitBreaker.executeSupplier(() ->
+                exchange().planAssistant(properties.internalServiceToken(), correlationId, workspaceId, request));
+    }
+
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class}, maxRetries = 1, delay = 200)
+    public AssistantSynthesizeResponseDto synthesizeAssistant(
+            String workspaceId,
+            String correlationId,
+            AssistantSynthesizeRequestDto request
+    ) {
+        return circuitBreaker.executeSupplier(() ->
+                exchange().synthesizeAssistant(properties.internalServiceToken(), correlationId, workspaceId, request));
+    }
+
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class}, maxRetries = 1, delay = 200)
+    public RiskScoreResponseDto scoreRisk(
+            String workspaceId,
+            String correlationId,
+            RiskScoreRequestDto request
+    ) {
+        return circuitBreaker.executeSupplier(() ->
+                exchange().scoreRisk(properties.internalServiceToken(), correlationId, workspaceId, request));
     }
 
     private AiHttpExchange exchange() {

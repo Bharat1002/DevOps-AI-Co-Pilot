@@ -1,4 +1,5 @@
 import type {
+  AssistantQueryView,
   AuditEventView,
   DeploymentView,
   DoraMetricsResponse,
@@ -10,6 +11,7 @@ import type {
   ProblemDetail,
   ProjectView,
   RepositoryView,
+  RiskScoreResponse,
   UserResponse,
   WorkspaceSummary,
 } from "./types";
@@ -172,6 +174,22 @@ export const deploymentApi = {
       body: JSON.stringify(payload),
       idempotencyKey: crypto.randomUUID(),
     }),
+  getRisk: (deploymentId: string) =>
+    apiFetch<RiskScoreResponse>(`/api/v1/deployments/${deploymentId}/risk`),
+  markdownReportUrl: (deploymentId: string) =>
+    `${API_BASE_URL}/api/v1/deployments/${deploymentId}/report?format=markdown`,
+};
+
+export const assistantApi = {
+  ask: (workspaceId: string, question: string) =>
+    apiFetch<AssistantQueryView>(`/api/v1/workspaces/${workspaceId}/assistant/query`, {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    }),
+  history: (workspaceId: string, page = 0, size = 20) =>
+    apiFetch<PageResponse<AssistantQueryView>>(
+      `/api/v1/workspaces/${workspaceId}/assistant/history?page=${page}&size=${size}`
+    ),
 };
 
 export const investigationApi = {

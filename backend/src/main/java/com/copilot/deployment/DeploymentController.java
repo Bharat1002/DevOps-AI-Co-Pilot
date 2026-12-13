@@ -2,6 +2,7 @@ package com.copilot.deployment;
 
 import com.copilot.auth.AuthenticatedUser;
 import com.copilot.common.web.PageResponse;
+import com.copilot.investigation.AiServiceClient;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -9,7 +10,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,13 +57,16 @@ public class DeploymentController {
 
     private final DeploymentLifecycleService deploymentService;
     private final DeploymentRollbackService rollbackService;
+    private final DeploymentReportService reportService;
 
     public DeploymentController(
             DeploymentLifecycleService deploymentService,
-            DeploymentRollbackService rollbackService
+            DeploymentRollbackService rollbackService,
+            DeploymentReportService reportService
     ) {
         this.deploymentService = deploymentService;
         this.rollbackService = rollbackService;
+        this.reportService = reportService;
     }
 
     @GetMapping("/projects/{projectId}/environments")
@@ -127,6 +134,34 @@ public class DeploymentController {
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return deploymentService.getDeployment(deploymentId, user.userId());
+    }
+
+    @GetMapping("/deployments/{deploymentId}/risk")
+    @Operation(summary = "Compute Stage A explainable deployment risk score")
+    public AiServiceClient.RiskScoreResponseDto getDeploymentRisk(
+            @PathVariable UUID deploymentId,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return reportService.assessRisk(deploymentId, user.userId());
+    }
+
+    @GetMapping("/deployments/{deploymentId}/report")
+    @Operation(summary = "Download deployment report as JSON or Markdown (?format=markdown)")
+    public ResponseEntity<?> getDeploymentReport(
+            @PathVariable UUID deploymentId,
+            @RequestParam(defaultValue = "json") String format,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        DeploymentReportService.DeploymentReport report = reportService.generateReport(deploymentId, user.userId());
+        if ("markdown".equalsIgnoreCase(format) || "md".equalsIgnoreCase(format)) {
+            String markdown = reportService.renderMarkdown(report);
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType("text/markdown; charset=utf-8"))
+                    .header(HttpHeaders.CONTENT_DISPOSITION,
+                            "attachment; filename=\"deployment-report-" + deploymentId + ".md\"")
+                    .body(markdown);
+        }
+        return ResponseEntity.ok(report);
     }
 
     @GetMapping("/deployments/{deploymentId}/rollback-candidates")
