@@ -1,0 +1,24 @@
+spring:
+  flyway:
+    enabled: true
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+management:
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      enabled: false
+
+logging:
+  structured:
+    format:
+      console: ""
+  level:
+    root: WARN
+    com.copilot: INFO
+    org.flywaydb: INFO
+    org.testcontainers: INFO

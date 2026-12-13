@@ -1,0 +1,61 @@
+# Environment & Secrets (never commit real secrets)
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Local planning notes (excluded from repository commits)
+PROJECT_EXECUTION_PLAN.md
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+
+# Java / Maven (backend)
+backend/target/
+backend/.mvn/timing.properties
+!backend/.mvn/wrapper/maven-wrapper.jar
+*.class
+*.log
+
+# Python / uv (ai-service)
+ai-service/.venv/
+ai-service/__pycache__/
+**/__pycache__/
+*.py[cod]
+ai-service/.pytest_cache/
+ai-service/.ruff_cache/
+ai-service/.mypy_cache/
+ai-service/dist/
+ai-service/*.egg-info/
+
+# Node / Next.js (frontend)
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/coverage/
+frontend/playwright-report/
+frontend/test-results/
+frontend/next-env.d.ts
+*.tsbuildinfo
+npm-debug.log*
+pnpm-debug.log*
+
+# Sample App build outputs
+sample-app/target/
+sample-app/node_modules/
+sample-app/dist/
+
+# Local artifacts & backups
+artifacts/
+backups/
+*.sql.gz

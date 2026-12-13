@@ -1,0 +1,364 @@
+name: devops-ai-copilot
+
+networks:
+  edge-net:
+    driver: bridge
+  internal-net:
+    driver: bridge
+    internal: true
+  ai-egress-net:
+    driver: bridge
+  ci-net:
+    driver: bridge
+  observability-net:
+    driver: bridge
+  dev-host-net:
+    driver: bridge
+
+volumes:
+  pg_data:
+  registry_data:
+  jenkins_home:
+  copilot_artifacts:
+  prometheus_data:
+  grafana_data:
+
+services:
+  # ============================================================================
+  # PROFILE: infra (~0.9 GB) — PostgreSQL 18, Valkey 9.2, OCI Registry v3
+  # ============================================================================
+  postgres:
+    image: postgres:18.7-alpine
+    profiles: ["infra", "app"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-copilot}
+      POSTGRES_USER: ${POSTGRES_USER:-copilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-copilot_dev_password_change_me}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # PostgreSQL 18 stores versioned data directories under /var/lib/postgresql
+      - pg_data:/var/lib/postgresql
+    networks:
+      dev-host-net:
+        priority: 1000
+      internal-net:
+        priority: 100
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-copilot} -d ${POSTGRES_DB:-copilot}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  valkey:
+    image: valkey/valkey:9.2-alpine
+    profiles: ["infra", "app"]
+    restart: unless-stopped
+    command: >
+      valkey-server
+      --requirepass ${VALKEY_PASSWORD:-valkey_dev_password_change_me}
+      --maxmemory 192mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --appendonly no
+    ports:
+      - "127.0.0.1:${VALKEY_PORT:-6379}:6379"
+    networks:
+      dev-host-net:
+        priority: 1000
+      internal-net:
+        priority: 100
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a ${VALKEY_PASSWORD:-valkey_dev_password_change_me} ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  registry:
+    image: registry:3
+    profiles: ["infra", "ci", "app"]
+    restart: unless-stopped
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    ports:
+      - "127.0.0.1:${REGISTRY_PORT:-5000}:5000"
+    volumes:
+      - registry_data:/var/lib/registry
+    networks:
+      - ci-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:5000/v2/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  # ============================================================================
+  # PROFILE: ci (~1.6 GB) — Jenkins LTS + Least-Privilege Docker Socket Proxy
+  # ============================================================================
+  jenkins:
+    image: jenkins/jenkins:lts-jdk25
+    profiles: ["ci"]
+    restart: unless-stopped
+    environment:
+      JAVA_OPTS: "-Xmx1024m -Djenkins.install.runSetupWizard=false"
+      JENKINS_ADMIN_USER: ${JENKINS_ADMIN_USER:-admin}
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-admin_dev_password_change_me}
+      JENKINS_WEBHOOK_SECRET: ${JENKINS_WEBHOOK_SECRET:-dev-jenkins-webhook-secret-change-me}
+    ports:
+      - "127.0.0.1:${JENKINS_PORT:-8081}:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+    networks:
+      - ci-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/login >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 45s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    profiles: ["ci", "app"]
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1
+      IMAGES: 1
+      NETWORKS: 1
+      POST: 1
+      INFO: 1
+      PING: 1
+      # Explicitly deny privileged / host-escape surfaces (ADR-005)
+      EXEC: 0
+      VOLUMES: 0
+      SWARM: 0
+      SECRETS: 0
+      CONFIGS: 0
+      SERVICES: 0
+      TASKS: 0
+      SYSTEM: 0
+      AUTH: 0
+      BUILD: 0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - internal-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:2375/_ping || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # ============================================================================
+  # PROFILE: monitoring (~1.3 GB) — Prometheus 3, cAdvisor, Grafana
+  # ============================================================================
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=15d"
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - observability-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CADVISOR_PORT:-8082}:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    networks:
+      - observability-net
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  grafana:
+    image: grafana/grafana:latest
+    profiles: ["monitoring"]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin_dev_password_change_me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - edge-net
+      - observability-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ============================================================================
+  # PROFILE: app (~1.8 GB) — Spring Boot Control Plane, FastAPI AI, Next.js UI
+  # ============================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-copilot}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-copilot}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-copilot_dev_password_change_me}
+      SPRING_DATA_REDIS_HOST: valkey
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ${VALKEY_PASSWORD:-valkey_dev_password_change_me}
+      COPILOT_AI_BASE_URL: http://ai-service:8000
+      COPILOT_INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-me}
+      COPILOT_ARTIFACTS_DIR: ${COPILOT_ARTIFACTS_DIR:-/var/copilot/artifacts}
+      COPILOT_DOCKER_PROXY_HOST: tcp://docker-socket-proxy:2375
+      COPILOT_ALLOWED_INTEGRATION_HOSTS: ${ALLOWED_INTEGRATION_HOSTS:-jenkins,github.com,api.github.com}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:-ZGV2LWp3dC1zaWduaW5nLWtleS0zMi1ieXRlcy1taW5pbXVtIQ==}
+      VAULT_MASTER_KEY_V1: ${VAULT_MASTER_KEY_V1:-ZGV2LXZhdWx0LW1hc3Rlci1rZXktMzItYnl0ZXMtbWluIQ==}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - copilot_artifacts:/var/copilot/artifacts
+    networks:
+      - edge-net
+      - internal-net
+      - ci-net
+      - observability-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    profiles: ["app"]
+    restart: unless-stopped
+    # Strictly zero DB, GitHub, Jenkins, or Docker credentials (ADR-002)
+    environment:
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-dev-internal-service-token-change-me}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-gpt-4o-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      AI_DAILY_TOKEN_QUOTA: ${AI_DAILY_TOKEN_QUOTA:-250000}
+    networks:
+      - internal-net
+      - ai-egress-net
+      - observability-net
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080}
+      BACKEND_INTERNAL_URL: http://backend:8080
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:3000"
+    networks:
+      - edge-net
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  # ============================================================================
+  # PROFILE: tunnel (~64 MB) — Optional Real GitHub Webhook Forwarding
+  # ============================================================================
+  smee-client:
+    image: deltaprojects/smee-client:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    command: ["--url", "${SMEE_URL:-https://smee.io/replace-with-your-channel}", "--target", "http://backend:8080/api/v1/webhooks/github"]
+    networks:
+      - edge-net
+    deploy:
+      resources:
+        limits:
+          memory: 64M
