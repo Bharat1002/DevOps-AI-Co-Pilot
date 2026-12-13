@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -44,10 +45,21 @@ public class DeploymentController {
             @Nullable Map<String, String> envOverrides
     ) {}
 
-    private final DeploymentLifecycleService deploymentService;
+    public record RollbackDeploymentRequest(
+            @NotNull UUID targetDeploymentId,
+            @NotBlank @Size(max = 128) String confirmationToken,
+            @NotBlank @Size(min = 5, max = 500) String reason
+    ) {}
 
-    public DeploymentController(DeploymentLifecycleService deploymentService) {
+    private final DeploymentLifecycleService deploymentService;
+    private final DeploymentRollbackService rollbackService;
+
+    public DeploymentController(
+            DeploymentLifecycleService deploymentService,
+            DeploymentRollbackService rollbackService
+    ) {
         this.deploymentService = deploymentService;
+        this.rollbackService = rollbackService;
     }
 
     @GetMapping("/projects/{projectId}/environments")
@@ -115,5 +127,33 @@ public class DeploymentController {
             @AuthenticationPrincipal AuthenticatedUser user
     ) {
         return deploymentService.getDeployment(deploymentId, user.userId());
+    }
+
+    @GetMapping("/deployments/{deploymentId}/rollback-candidates")
+    @Operation(summary = "List verified prior healthy deployments eligible as rollback targets")
+    public List<DeploymentLifecycleService.DeploymentView> listRollbackCandidates(
+            @PathVariable UUID deploymentId,
+            @AuthenticationPrincipal AuthenticatedUser user
+    ) {
+        return rollbackService.listRollbackCandidates(deploymentId, user.userId());
+    }
+
+    @PostMapping("/deployments/{deploymentId}/rollback")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Execute an approval-gated rollback to a verified prior sha256 digest (DEVOPS_ENGINEER+)")
+    public DeploymentLifecycleService.DeploymentView rollback(
+            @PathVariable UUID deploymentId,
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey,
+            @Valid @RequestBody RollbackDeploymentRequest request
+    ) {
+        return rollbackService.executeRollback(
+                deploymentId,
+                request.targetDeploymentId(),
+                request.confirmationToken(),
+                request.reason(),
+                user.userId(),
+                idempotencyKey
+        );
     }
 }
