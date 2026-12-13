@@ -22,6 +22,8 @@
         <java.version>21</java.version>
         <springdoc-openapi.version>3.0.3</springdoc-openapi.version>
         <nimbus-jose-jwt.version>10.11.1</nimbus-jose-jwt.version>
+        <resilience4j.version>2.4.0</resilience4j.version>
+        <wiremock.version>3.13.2</wiremock.version>
     </properties>
 
     <dependencies>
@@ -86,6 +88,13 @@
             <version>${springdoc-openapi.version}</version>
         </dependency>
 
+        <!-- Resilience4j Circuit Breaker (paired with Spring Framework 7 native @Retryable) -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-circuitbreaker</artifactId>
+            <version>${resilience4j.version}</version>
+        </dependency>
+
         <!-- Null-safety annotations (JSpecify @NullMarked) -->
         <dependency>
             <groupId>org.jspecify</groupId>
@@ -126,6 +135,12 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -48,6 +48,6 @@ public class ApiException extends RuntimeException {
     }
 
     public static ApiException payloadTooLarge(String detail) {
-        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "payload-too-large", "Payload Too Large", detail);
+        return new ApiException(HttpStatus.CONTENT_TOO_LARGE, "payload-too-large", "Content Too Large", detail);
     }
 }

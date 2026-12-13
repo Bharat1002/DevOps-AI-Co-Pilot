@@ -80,6 +80,19 @@ copilot:
   vault:
     master-key-v1: ${VAULT_MASTER_KEY_V1:ZGV2LXZhdWx0LW1hc3Rlci1rZXktMzJieXRlcy0wMDE=}
     active-key-version: 1
+  integration:
+    allowed-hosts: ${COPILOT_ALLOWED_INTEGRATION_HOSTS:jenkins,github.com,api.github.com}
+  outbox:
+    scheduling-enabled: ${COPILOT_OUTBOX_SCHEDULING_ENABLED:true}
+    poll-interval-ms: 2000
+    stale-lock-sweep-ms: 60000
+    stale-lock-timeout-seconds: 120
+    batch-size: 20
+  jenkins:
+    webhook-secret: ${JENKINS_WEBHOOK_SECRET:dev-jenkins-webhook-secret-change-me}
+    reconcile-enabled: ${COPILOT_JENKINS_RECONCILE_ENABLED:true}
+    reconcile-interval-ms: 60000
+    max-build-duration-minutes: 30
   ai:
     base-url: ${COPILOT_AI_BASE_URL:http://localhost:8000}
     internal-service-token: ${COPILOT_INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-me}
