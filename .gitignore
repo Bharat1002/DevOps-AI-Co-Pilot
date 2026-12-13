@@ -46,6 +46,7 @@ frontend/coverage/
 frontend/playwright-report/
 frontend/test-results/
 frontend/next-env.d.ts
+frontend/AGENTS.md
 *.tsbuildinfo
 npm-debug.log*
 pnpm-debug.log*

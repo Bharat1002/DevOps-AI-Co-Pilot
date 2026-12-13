@@ -1,6 +1,7 @@
 package com.copilot.pipeline;
 
 import com.copilot.common.error.ApiException;
+import com.copilot.investigation.EvidenceBundlerService;
 import com.copilot.integration.IntegrationEntity;
 import com.copilot.integration.IntegrationProvider;
 import com.copilot.integration.IntegrationRepository;
@@ -50,6 +51,7 @@ public class JenkinsWebhookService {
     private final IntegrationService integrationService;
     private final JenkinsClientService jenkinsClient;
     private final LogArtifactService logArtifactService;
+    private final EvidenceBundlerService evidenceBundler;
     private final HmacSignatureVerifier hmacVerifier;
     private final JsonMapper jsonMapper;
     private final MeterRegistry meterRegistry;
@@ -64,6 +66,7 @@ public class JenkinsWebhookService {
             IntegrationService integrationService,
             JenkinsClientService jenkinsClient,
             LogArtifactService logArtifactService,
+            EvidenceBundlerService evidenceBundler,
             HmacSignatureVerifier hmacVerifier,
             JsonMapper jsonMapper,
             MeterRegistry meterRegistry
@@ -77,6 +80,7 @@ public class JenkinsWebhookService {
         this.integrationService = integrationService;
         this.jenkinsClient = jenkinsClient;
         this.logArtifactService = logArtifactService;
+        this.evidenceBundler = evidenceBundler;
         this.hmacVerifier = hmacVerifier;
         this.jsonMapper = jsonMapper;
         this.meterRegistry = meterRegistry;
@@ -210,6 +214,10 @@ public class JenkinsWebhookService {
         }
 
         executionRepository.save(execution);
+        if (execution.getStatus() == PipelineExecutionStatus.FAILED
+                || execution.getStatus() == PipelineExecutionStatus.UNSTABLE) {
+            evidenceBundler.bundleForFailedExecution(execution, null);
+        }
         recordMetric("ACCEPTED");
         return new JenkinsCallbackReceipt("ACCEPTED", trimmedDeliveryId, executionId, execution.getStatus().name());
     }

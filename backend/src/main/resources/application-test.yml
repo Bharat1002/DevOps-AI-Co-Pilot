@@ -30,3 +30,6 @@ copilot:
     scheduling-enabled: false
   jenkins:
     reconcile-enabled: false
+  deployment:
+    health-probe-attempts: 2
+    health-probe-interval-ms: 50

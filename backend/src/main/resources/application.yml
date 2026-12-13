@@ -93,6 +93,13 @@ copilot:
     reconcile-enabled: ${COPILOT_JENKINS_RECONCILE_ENABLED:true}
     reconcile-interval-ms: 60000
     max-build-duration-minutes: 30
+  deployment:
+    docker-proxy-url: ${COPILOT_DOCKER_PROXY_HOST:http://docker-socket-proxy:2375}
+    network-name: ${COPILOT_DEPLOY_NETWORK:devops-ai-copilot_observability-net}
+    health-probe-attempts: 3
+    health-probe-interval-ms: 5000
+  prometheus:
+    base-url: ${COPILOT_PROMETHEUS_URL:http://prometheus:9090}
   ai:
     base-url: ${COPILOT_AI_BASE_URL:http://localhost:8000}
     internal-service-token: ${COPILOT_INTERNAL_SERVICE_TOKEN:dev-internal-service-token-change-me}
