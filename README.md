@@ -64,6 +64,62 @@ See [docs/demo/demo-runbook.md](./docs/demo/demo-runbook.md) for firewall rules,
 
 ---
 
+## Connect Your Own Real GitHub Repository (End-to-End Real-World Usage)
+
+Use this workflow to attach any real GitHub repository so every `git push` automatically runs Jenkins CI, builds & pushes an immutable container digest, deploys to your managed environment, collects Prometheus telemetry, and runs evidence-cited AI Root-Cause Analysis on any failure.
+
+### 1. Enable Real AI (Gemini or OpenAI)
+By default `.env` uses `AI_PROVIDER=mock` ($0 deterministic mode). Switch to real AI on your server:
+```bash
+nano .env
+# Set:
+#   AI_PROVIDER=gemini          # or: openai
+#   AI_MODEL_NAME=gemini-2.5-flash
+#   GEMINI_API_KEY=your_api_key # or OPENAI_API_KEY=...
+docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile app up -d --force-recreate ai-service
+```
+
+### 2. Connect Your GitHub Repo + Jenkins Mapping (One Command)
+Create a GitHub Personal Access Token (fine-grained or classic `repo` scope) and run [scripts/connect-github-repo.sh](./scripts/connect-github-repo.sh) on your server:
+```bash
+chmod +x scripts/connect-github-repo.sh
+./scripts/connect-github-repo.sh \
+  --url https://your-domain.dev \
+  --email you@example.com \
+  --owner YOUR_GITHUB_USERNAME \
+  --repo YOUR_REPO_NAME \
+  --branch main \
+  --jenkins-job YOUR_REPO_NAME-pipeline
+```
+This script securely:
+1. Stores your GitHub PAT + auto-generated Webhook Secret in the **AES-256-GCM Integration Vault** (`POST /api/v1/workspaces/{wid}/integrations`).
+2. Registers the **Jenkins** integration using the auto-seeded service token (`/var/jenkins_home/copilot-service-token`).
+3. Imports your repository (`POST /api/v1/projects/{pid}/repositories/import`).
+4. Maps your branch pattern (`main`) to your Jenkins job & auto-deploy environment (`POST /api/v1/repositories/{rid}/mappings`).
+
+*(You can also call those same REST endpoints directly or via Swagger UI in dev mode.)*
+
+### 3. Add a `Dockerfile` and `Jenkinsfile` to Your Repository
+- Open **`/configs`** (**Config Drafter**) in the Co-Pilot web UI to generate a linted, non-root `Dockerfile` and declarative `Jenkinsfile` tailored to your repo's stack (Java, Python, Node.js, or Go), or copy [sample-app/Jenkinsfile](./sample-app/Jenkinsfile) as a template.
+- Make sure your `Jenkinsfile` calls `copilotNotify(executionId: params.EXECUTION_ID, status: ..., imageDigest: ...)` in its `post` block so Jenkins sends HMAC-signed stage/status callbacks back to Co-Pilot.
+- Create a Jenkins Pipeline job named `<YOUR_REPO_NAME>-pipeline` (matching `--jenkins-job` above) configured to pull `Jenkinsfile` from your GitHub repository (with string parameters `EXECUTION_ID`, `GIT_BRANCH`, `COMMIT_SHA`).
+
+### 4. Configure the Webhook on GitHub
+In GitHub, open **Your Repo -> Settings -> Webhooks -> Add webhook**:
+- **Payload URL:** `https://your-domain.dev/api/v1/webhooks/github`
+- **Content type:** `application/json`
+- **Secret:** paste the exact `Secret` printed by `scripts/connect-github-repo.sh`
+- **Which events?** `push` (and optionally `pull_request`)
+- Click **Add webhook** and verify the initial `ping` delivery returns HTTP `200`.
+
+### 5. Push Code & Watch It Work
+1. Push a commit to your repository's mapped branch (`git push origin main`).
+2. **Pipelines & Logs (`/pipelines`):** Watch the signed webhook queue the run, trigger Jenkins via the transactional outbox, and stream live SSE build logs.
+3. **Deployments & RCA (`/deployments`):** Inspect the deployed immutable `sha256` digest, check the Stage A **Risk** score, download the Markdown **Report**, click **Inspect RCA** on any failure for secret-redacted `ev-*` evidence citations, or click **Rollback** to restore the last healthy release.
+4. **AI Assistant (`/assistant`) & Grafana (`/grafana/`):** Ask workspace-scoped operational questions or inspect live DORA & platform metrics.
+
+---
+
 ## Verification & Quality Gates
 
 | Suite | Command | Coverage |
