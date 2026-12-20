@@ -100,6 +100,7 @@ async function apiFetch<T>(
 }
 
 export const authApi = {
+  config: () => apiFetch<{ allowPublicRegistration: boolean }>("/api/v1/auth/config"),
   register: (payload: { email: string; displayName: string; password: string }) =>
     apiFetch<UserResponse>("/api/v1/auth/register", {
       method: "POST",

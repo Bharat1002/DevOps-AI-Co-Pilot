@@ -33,10 +33,18 @@ public class AuthController {
             @NotBlank String password
     ) {}
 
+    public record AuthConfigResponse(boolean allowPublicRegistration) {}
+
     private final AuthService authService;
 
     public AuthController(AuthService authService) {
         this.authService = authService;
+    }
+
+    @GetMapping("/config")
+    @Operation(summary = "Return public authentication configuration")
+    public AuthConfigResponse config() {
+        return new AuthConfigResponse(authService.isPublicRegistrationAllowed());
     }
 
     @PostMapping("/register")

@@ -63,6 +63,10 @@ public class AuthService {
         this.workspaceService = workspaceService;
     }
 
+    public boolean isPublicRegistrationAllowed() {
+        return authProperties.isPublicRegistrationAllowed();
+    }
+
     @Transactional
     public UserResponse register(
             String email,
@@ -70,6 +74,9 @@ public class AuthService {
             String password,
             HttpServletResponse response
     ) {
+        if (!authProperties.isPublicRegistrationAllowed()) {
+            throw ApiException.forbidden("Public account registration is disabled by administrator.");
+        }
         String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw ApiException.conflict("email-already-registered", "An account with this email already exists.");

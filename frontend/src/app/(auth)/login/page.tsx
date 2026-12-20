@@ -1,18 +1,33 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ShieldCheck } from "lucide-react";
 import { ApiClientError, authApi } from "@/lib/api/client";
 
 export default function LoginPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [allowPublicRegistration, setAllowPublicRegistration] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    authApi
+      .config()
+      .then((cfg) => {
+        setAllowPublicRegistration(Boolean(cfg.allowPublicRegistration));
+        if (!cfg.allowPublicRegistration) {
+          setMode("login");
+        }
+      })
+      .catch(() => {
+        setAllowPublicRegistration(false);
+      });
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -45,26 +60,28 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="mb-6 grid grid-cols-2 rounded-lg border border-border-subtle bg-canvas p-1 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => setMode("login")}
-            className={`rounded-md py-1.5 transition ${
-              mode === "login" ? "bg-surface-elevated text-white" : "text-slate-400"
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("register")}
-            className={`rounded-md py-1.5 transition ${
-              mode === "register" ? "bg-surface-elevated text-white" : "text-slate-400"
-            }`}
-          >
-            Create Account
-          </button>
-        </div>
+        {allowPublicRegistration && (
+          <div className="mb-6 grid grid-cols-2 rounded-lg border border-border-subtle bg-canvas p-1 text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setMode("login")}
+              className={`rounded-md py-1.5 transition ${
+                mode === "login" ? "bg-surface-elevated text-white" : "text-slate-400"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("register")}
+              className={`rounded-md py-1.5 transition ${
+                mode === "register" ? "bg-surface-elevated text-white" : "text-slate-400"
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === "register" && (

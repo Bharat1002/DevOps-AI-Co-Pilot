@@ -10,7 +10,8 @@ public record AuthProperties(
         long accessTokenTtlSeconds,
         long refreshTokenTtlSeconds,
         boolean cookieSecure,
-        List<String> corsAllowedOrigins
+        List<String> corsAllowedOrigins,
+        Boolean allowPublicRegistration
 ) {
     public AuthProperties {
         if (accessTokenTtlSeconds <= 0) {
@@ -22,5 +23,12 @@ public record AuthProperties(
         if (corsAllowedOrigins == null || corsAllowedOrigins.isEmpty()) {
             corsAllowedOrigins = List.of("http://localhost:3000");
         }
+        if (allowPublicRegistration == null) {
+            allowPublicRegistration = Boolean.TRUE;
+        }
+    }
+
+    public boolean isPublicRegistrationAllowed() {
+        return Boolean.TRUE.equals(allowPublicRegistration);
     }
 }
